@@ -98,6 +98,14 @@ CommonUI shows the icon of an action's **first gamepad key** for the **current c
 - Keep the `Gamepad_*` mappings **before** the `SDLJoystick_*` ones in your IMC, so all controllers resolve on the standard key.
 - Symptom of mis-keying: icons **disappear** on one controller and come back on another (the active preset has no brush for the resolved key).
 
+### Nintendo face buttons (A confirms)
+
+Unreal names face buttons by **position**: `Gamepad_FaceButton_Bottom` is the bottom button, which is A on Xbox but **B** on a Switch pad (Switch layout: A right, B bottom, X top, Y left). So by default A on a Switch pad behaves like B on Xbox.
+
+Turn on **Swap Nintendo Face Buttons By Label** (**Gamepad Mappings**, requires an editor restart) to read Nintendo pads by **label** instead: A sends `Gamepad_FaceButton_Bottom` (confirm), B sends `Gamepad_FaceButton_Right` (back), X sends `Gamepad_FaceButton_Left`, Y sends `Gamepad_FaceButton_Top`. Only pads whose bottom button is labelled B are affected; Xbox, PlayStation and other pads are unchanged.
+
+The Switch and Joy-Con presets keep their tables by position (`Gamepad_FaceButton_Bottom` still shows the B icon in the asset), and their parent class **SDL Common Input Controller Data** swaps the lookup at runtime, so the prompt for confirm shows A. If you made your own Switch preset, set its parent class to **SDL Common Input Controller Data** (**File > Reparent Blueprint** in the preset). Use that parent only for Nintendo presets.
+
 <!-- Screenshot: CommonUI button prompts switching per controller -->
 
 ---
@@ -236,6 +244,8 @@ Control Logitech RPM indicator LEDs on compatible wheels (G29, G920, etc.).
 |----------|-------------|
 | `SetWheelLEDPattern` | Set LEDs with a 5-bit bitmask (0-31) |
 | `SetWheelLEDPercent` | Set LEDs as a tachometer fill (0.0-1.0) |
+| `SetJoystickControllerId` | Choose which controller id (player) a wheel or joystick sends under; -1 goes back to automatic |
+| `GetJoystickControllerId` | Controller id a wheel or joystick currently sends under |
 
 ---
 
@@ -317,13 +327,18 @@ Can also be read and changed per-player at runtime from Blueprint:
 
 ---
 
-### Multi-Controller
+### Multi Controller
 
 Supports up to 8 gamepads and 4 raw joysticks simultaneously.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| Force All Gamepads To Player 0 | false | Route all gamepad input to a single player |
+| Force All Gamepads To Player 0 | false | Route all gamepad input to a single player. Start value only: change it at runtime with `SetForceAllControllersToPlayer0` |
+| Assign Joysticks To Separate Players | false | Give each raw joystick (wheel, flight stick) its own controller id instead of player 0 |
+
+By default every raw joystick sends its input as player 0, so one player can drive with a wheel and use a gamepad at the same time. For local multiplayer, turn on **Assign Joysticks To Separate Players** (requires an editor restart): each wheel or flight stick takes the lowest controller id no gamepad is using (a PS5 pad on id 0 plus a wheel gives the wheel id 1), and frees it when unplugged. Gamepads connected at startup keep their ids. To choose the id yourself, call `SetJoystickControllerId` (works with the setting on or off).
+
+**Force All Gamepads To Player 0** wins over **Assign Joysticks To Separate Players**: while it is on, every controller drives player 0. A game can switch it on and off while running with `SetForceAllControllersToPlayer0`, for example any pad drives player 0 in the menus, then one pad per player in local split screen. From the console: `SDL.ForceAllToPlayer0 1` or `0`. Held buttons are released on the old player, then every controller is reported to its new player; wheels and joysticks follow when Assign Joysticks To Separate Players is on. The project setting is never changed, so the next launch starts from it again.
 
 **Slot ranges:**
 
@@ -393,6 +408,7 @@ All custom FKeys are registered at startup and available in Input Mapping Contex
 | `SDL.Haptic <type> [str] [dur] [slot]` | `SDL.Haptic Sine 0.8 500` | Play haptic effect |
 | `SDL.HapticInfo [slot]` | `SDL.HapticInfo 0` | Show haptic capabilities |
 | `SDL.SetWheelLED <pattern> [slot]` | `SDL.SetWheelLED 15` | Logitech wheel RPM LEDs |
+| `SDL.ForceAllToPlayer0 [0\|1]` | `SDL.ForceAllToPlayer0 1` | Every controller on player 0 (1) or each on its own player (0); no argument prints the state |
 | `SDL.SimButton <idx> [0\|1]` | `SDL.SimButton 0` | Simulate virtual joystick button |
 | `SDL.SimAxis <idx> <value>` | `SDL.SimAxis 0 0.5` | Simulate virtual joystick axis |
 | `SDL.SimHat <idx> <direction>` | `SDL.SimHat 0 upleft` | Simulate virtual joystick hat |
@@ -550,6 +566,10 @@ See [CommonUI Button Prompts](#commonui-button-prompts) for setup.
 | `SetGamepadLED(Slot, R, G, B)` | Lightbar color |
 | `SetWheelLEDPattern(Pattern, Slot)` | Wheel RPM LEDs (bitmask) |
 | `SetWheelLEDPercent(Percent, Slot)` | Wheel RPM LEDs (fill) |
+| `SetJoystickControllerId(JoystickSlot, ControllerId)` | Pin a wheel or joystick to a controller id (0-7), -1 for automatic |
+| `GetJoystickControllerId(JoystickSlot)` | Controller id a wheel or joystick sends under, -1 if not connected |
+| `SetForceAllControllersToPlayer0(bForce)` | Switch "all controllers on player 0" on or off at runtime (the project setting is the start value) |
+| `GetForceAllControllersToPlayer0()` | Whether all controllers currently drive player 0 |
 
 ### Utility
 
@@ -579,7 +599,7 @@ Enable **CommonUI**, register the included controller-data presets, and turn on 
 No. SDL3 is loaded as a dynamic library at runtime.
 
 **Can I use this with local multiplayer?**
-Yes. Up to 8 gamepads and 4 raw joysticks, each assigned to a separate player slot.
+Yes. Up to 8 gamepads, each on its own player. Raw joysticks (wheels, flight sticks) send as player 0 by default; turn on **Assign Joysticks To Separate Players** in the Multi Controller settings, or call `SetJoystickControllerId`, to give each one its own player.
 
 **Do I need to configure SDL driver hints?**
 No. The defaults work for most controllers. The hints are for edge cases like forcing a specific driver for niche hardware.
